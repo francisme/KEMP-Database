@@ -1,0 +1,1124 @@
+<script type="text/javascript">
+        var gk_isXlsx = false;
+        var gk_xlsxFileLookup = {};
+        var gk_fileData = {};
+        function filledCell(cell) {
+          return cell !== '' && cell != null;
+        }
+        function loadFileData(filename) {
+        if (gk_isXlsx && gk_xlsxFileLookup[filename]) {
+            try {
+                var workbook = XLSX.read(gk_fileData[filename], { type: 'base64' });
+                var firstSheetName = workbook.SheetNames[0];
+                var worksheet = workbook.Sheets[firstSheetName];
+
+                // Convert sheet to JSON to filter blank rows
+                var jsonData = XLSX.utils.sheet_to_json(worksheet, { header: 1, blankrows: false, defval: '' });
+                // Filter out blank rows (rows where all cells are empty, null, or undefined)
+                var filteredData = jsonData.filter(row => row.some(filledCell));
+
+                // Heuristic to find the header row by ignoring rows with fewer filled cells than the next row
+                var headerRowIndex = filteredData.findIndex((row, index) =>
+                  row.filter(filledCell).length >= filteredData[index + 1]?.filter(filledCell).length
+                );
+                // Fallback
+                if (headerRowIndex === -1 || headerRowIndex > 25) {
+                  headerRowIndex = 0;
+                }
+
+                // Convert filtered JSON back to CSV
+                var csv = XLSX.utils.aoa_to_sheet(filteredData.slice(headerRowIndex)); // Create a new sheet from filtered array of arrays
+                csv = XLSX.utils.sheet_to_csv(csv, { header: 1 });
+                return csv;
+            } catch (e) {
+                console.error(e);
+                return "";
+            }
+        }
+        return gk_fileData[filename] || "";
+        }
+        </script><!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>KEMP Case File Management System</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <style>
+        /* Custom styles for stable graphics and animations */
+        .btn-3d {
+            transition: transform 0.2s ease, box-shadow 0.2s ease;
+            transform: translateY(0);
+            position: relative;
+        }
+        .btn-3d:hover {
+            transform: translateY(-2px);
+            box-shadow: 0 4px 12px rgba(0, 0, 0, 0.2);
+        }
+        .btn-3d:active {
+            transform: translateY(0);
+            box-shadow: 0 2px 6px rgba(0, 0, 0, 0.1);
+        }
+        .card-3d {
+            transition: transform 0.3s ease, box-shadow 0.3s ease;
+            transform: scale(1);
+            position: relative;
+            transform-style: flat;
+        }
+        .card-3d:hover {
+            transform: scale(1.02);
+            box-shadow: 0 8px 16px rgba(0, 0, 0, 0.15);
+        }
+        .calendar-day {
+            transition: transform 0.2s ease, box-shadow 0.2s ease;
+            transform: scale(1);
+            position: relative;
+        }
+        .calendar-day:hover {
+            transform: scale(1.05);
+            box-shadow: 0 4px 8px rgba(0, 0, 0, 0.15);
+        }
+        .calendar-day.event {
+            background: linear-gradient(135deg, #facc15, #eab308);
+        }
+        .dark .calendar-day.event {
+            background: linear-gradient(135deg, #f97316, #ea580c);
+        }
+        .autocomplete-suggestions {
+            max-height: 150px;
+            overflow-y: auto;
+            position: absolute;
+            z-index: 10;
+            width: 100%;
+            top: 100%;
+            left: 0;
+        }
+        .nav-item.active {
+            background: linear-gradient(135deg, #3b82f6, #2563eb);
+            color: white;
+            box-shadow: inset 0 2px 4px rgba(0, 0, 0, 0.2);
+        }
+        /* Text animation for welcome message */
+        .welcome-message span {
+            opacity: 0;
+            transform: translateY(10px);
+            display: inline-block;
+            animation: fadeSlideUp 0.6s ease forwards;
+        }
+        @keyframes fadeSlideUp {
+            to {
+                opacity: 1;
+                transform: translateY(0);
+            }
+        }
+        /* Staggered delays for each word */
+        .welcome-message span:nth-child(1) { animation-delay: 0.1s; }
+        .welcome-message span:nth-child(2) { animation-delay: 0.2s; }
+        .welcome-message span:nth-child(3) { animation-delay: 0.3s; }
+        .welcome-message span:nth-child(4) { animation-delay: 0.4s; }
+        .welcome-message span:nth-child(5) { animation-delay: 0.5s; }
+        .welcome-message span:nth-child(6) { animation-delay: 0.6s; }
+        .welcome-message span:nth-child(7) { animation-delay: 0.7s; }
+        .welcome-message span:nth-child(8) { animation-delay: 0.8s; }
+        /* Smooth transitions for dark mode */
+        .dark {
+            background-color: #1f2937;
+            color: #e5e7eb;
+        }
+        .dark .card-3d {
+            background: #374151;
+            border-color: #4b5563;
+        }
+        .dark .btn-3d {
+            background: #4b5563;
+        }
+        .dark .btn-3d:hover {
+            background: #6b7280;
+        }
+        /* Modal styles */
+        .modal {
+            position: fixed;
+            top: 0;
+            left: 0;
+            width: 100%;
+            height: 100%;
+            background: rgba(0, 0, 0, 0.5);
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            z-index: 50;
+        }
+        .modal-content {
+            max-height: 90vh;
+            overflow-y: auto;
+        }
+        /* Responsive adjustments */
+        @media (max-width: 640px) {
+            .nav-item {
+                flex: 1 1 100%;
+                margin-bottom: 0.5rem;
+            }
+            .welcome-message {
+                font-size: 1.25rem;
+            }
+            .modal-content {
+                width: 95%;
+            }
+        }
+    </style>
+</head>
+<body class="bg-gray-100 dark:bg-gray-900 text-gray-900 dark:text-gray-100 transition-colors duration-300">
+    <div id="loginContainer" class="flex items-center justify-center min-h-screen">
+        <div class="card-3d bg-white dark:bg-gray-800 border border-gray-200 dark:border-gray-700 rounded-lg p-8 w-full max-w-md shadow-lg">
+            <div class="welcome-message text-2xl font-bold text-center mb-6 uppercase">
+                <span>WELCOME</span> <span>TO</span> <span>THE</span> <span>KEMP</span> <span>CASE</span> <span>FILE</span> <span>MANAGEMENT</span> <span>SYSTEM</span>
+            </div>
+            <h2 class="text-xl font-semibold text-center mb-4">Login</h2>
+            <input id="passwordInput" type="password" placeholder="Enter Password" class="w-full p-3 mb-4 border border-gray-300 dark:border-gray-600 rounded-lg bg-gray-50 dark:bg-gray-700 text-gray-900 dark:text-gray-100 focus:outline-none focus:ring-2 focus:ring-blue-500">
+            <button onclick="login()" class="btn-3d w-full p-3 bg-blue-600 text-white rounded-lg font-medium">Login</button>
+        </div>
+    </div>
+    <div id="mainContainer" class="hidden max-w-7xl mx-auto py-6 px-4 sm:px-6 lg:px-8">
+        <header class="flex justify-between items-center mb-6">
+            <h1 class="text-3xl font-bold">KEMP Case File Management System</h1>
+            <div class="flex space-x-4">
+                <button onclick="toggleTheme()" class="btn-3d px-4 py-2 bg-gray-200 dark:bg-gray-700 text-gray-900 dark:text-gray-100 rounded-lg">Toggle Dark Mode</button>
+                <button onclick="logout()" class="btn-3d px-4 py-2 bg-red-600 text-white rounded-lg">Logout</button>
+            </div>
+        </header>
+        <nav class="flex flex-wrap gap-2 mb-6">
+            <button onclick="showSection('addFile')" class="nav-item btn-3d px-4 py-2 bg-blue-600 text-white rounded-lg font-medium">Add File</button>
+            <button onclick="showSection('courtManagement')" class="nav-item btn-3d px-4 py-2 bg-blue-600 text-white rounded-lg font-medium">Court Management</button>
+            <button onclick="showSection('clients')" class="nav-item btn-3d px-4 py-2 bg-blue-600 text-white rounded-lg font-medium">Clients</button>
+            <button onclick="showSection('search')" class="nav-item btn-3d px-4 py-2 bg-blue-600 text-white rounded-lg font-medium">Search & Filter</button>
+            <button onclick="showSection('dashboard')" class="nav-item btn-3d px-4 py-2 bg-blue-600 text-white rounded-lg font-medium">Dashboard</button>
+            <button onclick="showSection('calendar')" class="nav-item btn-3d px-4 py-2 bg-blue-600 text-white rounded-lg font-medium">Calendar</button>
+            <button onclick="backupData()" class="nav-item btn-3d px-4 py-2 bg-green-600 text-white rounded-lg font-medium">Backup Data</button>
+            <button onclick="document.getElementById('restoreInput').click()" class="nav-item btn-3d px-4 py-2 bg-purple-600 text-white rounded-lg font-medium">Restore Data</button>
+            <input type="file" id="restoreInput" accept=".json" class="hidden" onchange="restoreData(event)">
+        </nav>
+
+        <div id="addFile" class="section hidden">
+            <div class="card-3d bg-white dark:bg-gray-800 border border-gray-200 dark:border-gray-700 rounded-lg p-6 shadow-lg">
+                <h3 class="text-xl font-semibold mb-4">Add Case File</h3>
+                <input id="fileName" type="text" placeholder="File Name" class="w-full p-3 mb-4 border border-gray-300 dark:border-gray-600 rounded-lg bg-gray-50 dark:bg-gray-700">
+                <input id="idNumber" type="text" placeholder="ID Number" class="w-full p-3 mb-4 border border-gray-300 dark:border-gray-600 rounded-lg bg-gray-50 dark:bg-gray-700">
+                <input id="suit" type="text" placeholder="Suit" class="w-full p-3 mb-4 border border-gray-300 dark:border-gray-600 rounded-lg bg-gray-50 dark:bg-gray-700">
+                <input id="lawyer" type="text" placeholder="Lawyer" class="w-full p-3 mb-4 border border-gray-300 dark:border-gray-600 rounded-lg bg-gray-50 dark:bg-gray-700">
+                <input id="dateCommencement" type="date" class="w-full p-3 mb-4 border border-gray-300 dark:border-gray-600 rounded-lg bg-gray-50 dark:bg-gray-700">
+                <input id="actionTaken" type="text" placeholder="Action Taken" class="w-full p-3 mb-4 border border-gray-300 dark:border-gray-600 rounded-lg bg-gray-50 dark:bg-gray-700">
+                <select id="status" class="w-full p-3 mb-4 border border-gray-300 dark:border-gray-600 rounded-lg bg-gray-50 dark:bg-gray-700">
+                    <option value="Open">Open</option>
+                    <option value="Pending">Pending</option>
+                    <option value="Closed">Closed</option>
+                    <option value="Appealed">Appealed</option>
+                    <option value="Settled">Settled</option>
+                </select>
+                <div class="relative">
+                    <input id="courtJudge" type="text" placeholder="Court/Judge" oninput="showCourtSuggestions(this.value)" class="w-full p-3 mb-4 border border-gray-300 dark:border-gray-600 rounded-lg bg-gray-50 dark:bg-gray-700">
+                    <div id="courtSuggestions" class="autocomplete-suggestions hidden bg-white dark:bg-gray-800 border border-gray-300 dark:border-gray-600 rounded-lg shadow-lg"></div>
+                </div>
+                <input id="fileUpload" type="file" accept=".pdf,.jpg,.png" class="w-full p-3 mb-4 border border-gray-300 dark:border-gray-600 rounded-lg bg-gray-50 dark:bg-gray-700">
+                <div class="flex space-x-4">
+                    <button onclick="addFile()" class="btn-3d flex-1 p-3 bg-blue-600 text-white rounded-lg">Add File</button>
+                    <button onclick="generateLetter()" class="btn-3d flex-1 p-3 bg-green-600 text-white rounded-lg">Generate Letter</button>
+                </div>
+            </div>
+        </div>
+
+        <div id="courtManagement" class="section hidden">
+            <div class="card-3d bg-white dark:bg-gray-800 border border-gray-200 dark:border-gray-700 rounded-lg p-6 shadow-lg">
+                <h3 class="text-xl font-semibold mb-4">Court Management</h3>
+                <div class="flex space-x-4 mb-4">
+                    <input id="courtType" type="text" placeholder="Court Type" class="flex-1 p-3 border border-gray-300 dark:border-gray-600 rounded-lg bg-gray-50 dark:bg-gray-700">
+                    <button onclick="addCourt()" class="btn-3d p-3 bg-blue-600 text-white rounded-lg">Add Court</button>
+                </div>
+                <table id="courtTable" class="w-full border-collapse">
+                    <thead>
+                        <tr class="bg-gray-200 dark:bg-gray-700">
+                            <th class="border border-gray-300 dark:border-gray-600 p-3">Court Type</th>
+                            <th class="border border-gray-300 dark:border-gray-600 p-3">Actions</th>
+                        </tr>
+                    </thead>
+                    <tbody id="courtTableBody"></tbody>
+                </table>
+            </div>
+        </div>
+
+        <div id="clients" class="section hidden">
+            <div class="card-3d bg-white dark:bg-gray-800 border border-gray-200 dark:border-gray-700 rounded-lg p-6 shadow-lg">
+                <h3 class="text-xl font-semibold mb-4">Client Management</h3>
+                <div class="relative mb-4">
+                    <input id="clientSearchInput" type="text" placeholder="Search by Name" oninput="searchClients(this.value)" class="w-full p-3 border border-gray-300 dark:border-gray-600 rounded-lg bg-gray-50 dark:bg-gray-700">
+                    <div id="clientNameSuggestions" class="autocomplete-suggestions hidden bg-white dark:bg-gray-800 border border-gray-300 dark:border-gray-600 rounded-lg shadow-lg"></div>
+                </div>
+                <input id="clientName" type="text" placeholder="Client Name" class="w-full p-3 mb-4 border border-gray-300 dark:border-gray-600 rounded-lg bg-gray-50 dark:bg-gray-700">
+                <input id="clientContact" type="text" placeholder="Contact Number" class="w-full p-3 mb-4 border border-gray-300 dark:border-gray-600 rounded-lg bg-gray-50 dark:bg-gray-700">
+                <input id="clientEmail" type="email" placeholder="Email" class="w-full p-3 mb-4 border border-gray-300 dark:border-gray-600 rounded-lg bg-gray-50 dark:bg-gray-700">
+                <input id="clientAddress" type="text" placeholder="Address" class="w-full p-3 mb-4 border border-gray-300 dark:border-gray-600 rounded-lg bg-gray-50 dark:bg-gray-700">
+                <div class="flex space-x-4 mb-4">
+                    <button onclick="addClient()" class="btn-3d flex-1 p-3 bg-blue-600 text-white rounded-lg">Add Client</button>
+                    <button onclick="clearClientForm()" class="btn-3d flex-1 p-3 bg-gray-600 text-white rounded-lg">Clear</button>
+                </div>
+                <table id="clientTable" class="w-full border-collapse">
+                    <thead>
+                        <tr class="bg-gray-200 dark:bg-gray-700">
+                            <th class="border border-gray-300 dark:border-gray-600 p-3">Name</th>
+                            <th class="border border-gray-300 dark:border-gray-600 p-3">Contact</th>
+                            <th class="border border-gray-300 dark:border-gray-600 p-3">Email</th>
+                            <th class="border border-gray-300 dark:border-gray-600 p-3">Address</th>
+                            <th class="border border-gray-300 dark:border-gray-600 p-3">Actions</th>
+                        </tr>
+                    </thead>
+                    <tbody id="clientTableBody"></tbody>
+                </table>
+            </div>
+        </div>
+
+        <div id="search" class="section hidden">
+            <div class="card-3d bg-white dark:bg-gray-800 border border-gray-200 dark:border-gray-700 rounded-lg p-6 shadow-lg">
+                <h3 class="text-xl font-semibold mb-4">Search & Filter</h3>
+                <div class="flex flex-col sm:flex-row sm:space-x-4 mb-4">
+                    <div class="relative flex-1">
+                        <input id="searchInput" type="text" placeholder="Search by File Name" oninput="searchFiles(this.value)" class="w-full p-3 border border-gray-300 dark:border-gray-600 rounded-lg bg-gray-50 dark:bg-gray-700">
+                        <div id="fileNameSuggestions" class="autocomplete-suggestions hidden bg-white dark:bg-gray-800 border border-gray-300 dark:border-gray-600 rounded-lg shadow-lg"></div>
+                    </div>
+                    <select id="filterStatus" onchange="filterFiles()" class="p-3 border border-gray-300 dark:border-gray-600 rounded-lg bg-gray-50 dark:bg-gray-700">
+                        <option value="">All Statuses</option>
+                        <option value="Open">Open</option>
+                        <option value="Pending">Pending</option>
+                        <option value="Closed">Closed</option>
+                        <option value="Appealed">Appealed</option>
+                        <option value="Settled">Settled</option>
+                    </select>
+                    <select id="sortField" onchange="filterFiles()" class="p-3 border border-gray-300 dark:border-gray-600 rounded-lg bg-gray-50 dark:bg-gray-700">
+                        <option value="fileName">File Name</option>
+                        <option value="dateCommencement">Date</option>
+                        <option value="lawyer">Lawyer</option>
+                        <option value="courtJudge">Court</option>
+                    </select>
+                </div>
+                <table id="fileTable" class="w-full border-collapse">
+                    <thead>
+                        <tr class="bg-gray-200 dark:bg-gray-700">
+                            <th class="border border-gray-300 dark:border-gray-600 p-3">File Name</th>
+                            <th class="border border-gray-300 dark:border-gray-600 p-3">ID</th>
+                            <th class="border border-gray-300 dark:border-gray-600 p-3">Suit</th>
+                            <th class="border border-gray-300 dark:border-gray-600 p-3">Lawyer</th>
+                            <th class="border border-gray-300 dark:border-gray-600 p-3">Date</th>
+                            <th class="border border-gray-300 dark:border-gray-600 p-3">Status</th>
+                            <th class="border border-gray-300 dark:border-gray-600 p-3">Court/Judge</th>
+                            <th class="border border-gray-300 dark:border-gray-600 p-3">Actions</th>
+                        </tr>
+                    </thead>
+                    <tbody id="fileTableBody"></tbody>
+                </table>
+                <div class="flex space-x-4 mt-4">
+                    <button onclick="exportCSV()" class="btn-3d flex-1 p-3 bg-blue-600 text-white rounded-lg">Export as CSV</button>
+                    <button onclick="exportPDF()" class="btn-3d flex-1 p-3 bg-green-600 text-white rounded-lg">Export as PDF</button>
+                </div>
+            </div>
+        </div>
+
+        <div id="dashboard" class="section hidden">
+            <div class="card-3d bg-white dark:bg-gray-800 border border-gray-200 dark:border-gray-700 rounded-lg p-6 shadow-lg">
+                <h3 class="text-xl font-semibold mb-4">Dashboard</h3>
+                <div id="chartContainer" class="mb-4"></div>
+                <p class="text-lg">Total Open Cases: <span id="openCases" class="font-bold">0</span></p>
+                <p class="text-lg">Cases by Court: <span id="casesByCourt" class="font-bold"></span></p>
+            </div>
+        </div>
+
+        <div id="calendar" class="section hidden">
+            <div class="card-3d bg-white dark:bg-gray-800 border border-gray-200 dark:border-gray-700 rounded-lg p-6 shadow-lg">
+                <h3 class="text-xl font-semibold mb-4">Calendar</h3>
+                <div class="flex justify-between mb-4">
+                    <button onclick="prevMonth()" class="btn-3d px-4 py-2 bg-blue-600 text-white rounded-lg">Previous</button>
+                    <span id="monthYear" class="text-lg font-medium"></span>
+                    <button onclick="nextMonth()" class="btn-3d px-4 py-2 bg-blue-600 text-white rounded-lg">Next</button>
+                </div>
+                <div id="calendarGrid" class="grid grid-cols-7 gap-2"></div>
+            </div>
+        </div>
+
+        <!-- Edit Case Modal -->
+        <div id="editCaseModal" class="modal hidden">
+            <div class="modal-content card-3d bg-white dark:bg-gray-800 border border-gray-200 dark:border-gray-700 rounded-lg p-6 shadow-lg w-full max-w-lg">
+                <h3 class="text-xl font-semibold mb-4">Edit Case File</h3>
+                <input id="editFileName" type="text" placeholder="File Name" class="w-full p-3 mb-4 border border-gray-300 dark:border-gray-600 rounded-lg bg-gray-50 dark:bg-gray-700">
+                <input id="editIdNumber" type="text" placeholder="ID Number" class="w-full p-3 mb-4 border border-gray-300 dark:border-gray-600 rounded-lg bg-gray-50 dark:bg-gray-700">
+                <input id="editSuit" type="text" placeholder="Suit" class="w-full p-3 mb-4 border border-gray-300 dark:border-gray-600 rounded-lg bg-gray-50 dark:bg-gray-700">
+                <input id="editLawyer" type="text" placeholder="Lawyer" class="w-full p-3 mb-4 border border-gray-300 dark:border-gray-600 rounded-lg bg-gray-50 dark:bg-gray-700">
+                <input id="editDateCommencement" type="date" class="w-full p-3 mb-4 border border-gray-300 dark:border-gray-600 rounded-lg bg-gray-50 dark:bg-gray-700">
+                <input id="editActionTaken" type="text" placeholder="Action Taken" class="w-full p-3 mb-4 border border-gray-300 dark:border-gray-600 rounded-lg bg-gray-50 dark:bg-gray-700">
+                <select id="editStatus" class="w-full p-3 mb-4 border border-gray-300 dark:border-gray-600 rounded-lg bg-gray-50 dark:bg-gray-700">
+                    <option value="Open">Open</option>
+                    <option value="Pending">Pending</option>
+                    <option value="Closed">Closed</option>
+                    <option value="Appealed">Appealed</option>
+                    <option value="Settled">Settled</option>
+                </select>
+                <div class="relative">
+                    <input id="editCourtJudge" type="text" placeholder="Court/Judge" oninput="showCourtSuggestions(this.value, 'editCourtJudge')" class="w-full p-3 mb-4 border border-gray-300 dark:border-gray-600 rounded-lg bg-gray-50 dark:bg-gray-700">
+                    <div id="editCourtSuggestions" class="autocomplete-suggestions hidden bg-white dark:bg-gray-800 border border-gray-300 dark:border-gray-600 rounded-lg shadow-lg"></div>
+                </div>
+                <input id="editFileUpload" type="file" accept=".pdf,.jpg,.png" class="w-full p-3 mb-4 border border-gray-300 dark:border-gray-600 rounded-lg bg-gray-50 dark:bg-gray-700">
+                <button onclick="removeFile()" class="btn-3d p-3 mb-4 bg-red-600 text-white rounded-lg w-full">Remove File</button>
+                <div class="flex space-x-4">
+                    <button onclick="saveEditedFile()" class="btn-3d flex-1 p-3 bg-blue-600 text-white rounded-lg">Save</button>
+                    <button onclick="closeEditModal()" class="btn-3d flex-1 p-3 bg-gray-600 text-white rounded-lg">Cancel</button>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/html2pdf.js/0.10.1/html2pdf.bundle.min.js"></script>
+    <script>
+        const PASSWORD = 'KEMP@LAW';
+        const AUTO_LOGOUT_TIME = 5 * 60 * 1000; // 5 minutes
+        let cases = JSON.parse(localStorage.getItem('cases')) || {};
+        let courts = JSON.parse(localStorage.getItem('courts')) || [];
+        let clients = JSON.parse(localStorage.getItem('clients')) || {};
+        let caseHistory = JSON.parse(localStorage.getItem('caseHistory')) || {};
+        let reminders = JSON.parse(localStorage.getItem('reminders')) || [];
+        let lastActivity = Date.now();
+        let currentMonth = new Date().getMonth();
+        let currentYear = new Date().getFullYear();
+        let nextClientId = Object.keys(clients).length > 0 ? Math.max(...Object.keys(clients).map(Number)) + 1 : 1;
+        let currentEditId = null;
+
+        function login() {
+            const password = document.getElementById('passwordInput').value;
+            if (password === PASSWORD) {
+                document.getElementById('loginContainer').classList.add('hidden');
+                document.getElementById('mainContainer').classList.remove('hidden');
+                startAutoLogout();
+                loadData();
+            } else {
+                alert('Incorrect password');
+            }
+        }
+
+        function logout() {
+            document.getElementById('loginContainer').classList.remove('hidden');
+            document.getElementById('mainContainer').classList.add('hidden');
+            document.getElementById('passwordInput').value = '';
+            clearInterval(autoLogoutInterval);
+        }
+
+        let autoLogoutInterval;
+        function startAutoLogout() {
+            autoLogoutInterval = setInterval(() => {
+                if (Date.now() - lastActivity > AUTO_LOGOUT_TIME) {
+                    logout();
+                }
+            }, 1000);
+            document.addEventListener('mousemove', () => lastActivity = Date.now());
+            document.addEventListener('keydown', () => lastActivity = Date.now());
+        }
+
+        function toggleTheme() {
+            document.documentElement.classList.toggle('dark');
+            localStorage.setItem('theme', document.documentElement.classList.contains('dark') ? 'dark' : 'light');
+        }
+
+        if (localStorage.getItem('theme') === 'dark') {
+            document.documentElement.classList.add('dark');
+        }
+
+        function showSection(sectionId) {
+            document.querySelectorAll('.section').forEach(section => section.classList.add('hidden'));
+            document.getElementById(sectionId).classList.remove('hidden');
+            document.querySelectorAll('.nav-item').forEach(item => item.classList.remove('active'));
+            document.querySelector(`[onclick="showSection('${sectionId}')"]`).classList.add('active');
+            if (sectionId === 'dashboard') updateDashboard();
+            if (sectionId === 'calendar') renderCalendar();
+            if (sectionId === 'clients') updateClientTable();
+        }
+
+        function addFile() {
+            const fileName = document.getElementById('fileName').value;
+            const idNumber = document.getElementById('idNumber').value;
+            const suit = document.getElementById('suit').value;
+            const lawyer = document.getElementById('lawyer').value;
+            const dateCommencement = document.getElementById('dateCommencement').value;
+            const actionTaken = document.getElementById('actionTaken').value;
+            const status = document.getElementById('status').value;
+            const courtJudge = document.getElementById('courtJudge').value;
+            const fileUpload = document.getElementById('fileUpload').files[0];
+
+            if (!fileName || !idNumber) {
+                alert('File Name and ID Number are required');
+                return;
+            }
+
+            if (cases[idNumber]) {
+                alert('ID Number already exists');
+                return;
+            }
+
+            const reader = new FileReader();
+            reader.onload = function(e) {
+                cases[idNumber] = {
+                    fileName, suit, lawyer, dateCommencement, actionTaken, status, courtJudge,
+                    fileData: fileUpload ? e.target.result : null,
+                    fileType: fileUpload ? fileUpload.type : null
+                };
+                updateCourtList(courtJudge);
+                logHistory(idNumber, 'Created');
+                saveData();
+                filterFiles();
+                setReminder(idNumber, dateCommencement);
+                alert('Case file added');
+                clearAddFileForm();
+            };
+            reader.onloadend = () => {
+                if (!fileUpload) {
+                    reader.onload({ target: { result: null } });
+                } else {
+                    reader.readAsDataURL(fileUpload);
+                }
+            };
+            reader.onloadend();
+        }
+
+        function clearAddFileForm() {
+            document.getElementById('fileName').value = '';
+            document.getElementById('idNumber').value = '';
+            document.getElementById('suit').value = '';
+            document.getElementById('lawyer').value = '';
+            document.getElementById('dateCommencement').value = '';
+            document.getElementById('actionTaken').value = '';
+            document.getElementById('status').value = 'Open';
+            document.getElementById('courtJudge').value = '';
+            document.getElementById('fileUpload').value = '';
+        }
+
+        function updateCourtList(courtJudge) {
+            const court = courtJudge.split('/')[0].trim();
+            if (court && !courts.includes(court)) {
+                courts.push(court);
+                saveData();
+                updateCourtTable();
+            }
+        }
+
+        function logHistory(idNumber, action) {
+            if (!caseHistory[idNumber]) caseHistory[idNumber] = [];
+            caseHistory[idNumber].push({ action, timestamp: new Date().toISOString() });
+            saveData();
+        }
+
+        function setReminder(idNumber, date) {
+            if (date) {
+                const reminderDate = new Date(date);
+                reminderDate.setDate(reminderDate.getDate() - 7); // 7 days before
+                reminders.push({ idNumber, date: reminderDate.toISOString(), message: `Reminder: Court date for ${idNumber} approaching` });
+                saveData();
+                checkReminders();
+            }
+        }
+
+        function checkReminders() {
+            const now = new Date();
+            reminders.forEach(reminder => {
+                if (new Date(reminder.date) <= now && !reminder.notified) {
+                    alert(reminder.message);
+                    reminder.notified = true;
+                    saveData();
+                }
+            });
+        }
+
+        function addCourt() {
+            const courtType = document.getElementById('courtType').value;
+            if (courtType && !courts.includes(courtType)) {
+                courts.push(courtType);
+                saveData();
+                updateCourtTable();
+            }
+        }
+
+        function updateCourtTable() {
+            const tbody = document.getElementById('courtTableBody');
+            tbody.innerHTML = '';
+            courts.forEach(court => {
+                const row = document.createElement('tr');
+                row.innerHTML = `
+                    <td class="border border-gray-300 dark:border-gray-600 p-3">${court}</td>
+                    <td class="border border-gray-300 dark:border-gray-600 p-3">
+                        <button onclick="editCourt('${court}')" class="btn-3d px-3 py-1 bg-blue-600 text-white rounded-lg mr-2">Edit</button>
+                        <button onclick="deleteCourt('${court}')" class="btn-3d px-3 py-1 bg-red-600 text-white rounded-lg">Delete</button>
+                    </td>
+                `;
+                tbody.appendChild(row);
+            });
+        }
+
+        function editCourt(court) {
+            const newCourt = prompt('Enter new court name:', court);
+            if (newCourt && newCourt !== court) {
+                const index = courts.indexOf(court);
+                courts[index] = newCourt;
+                for (let id in cases) {
+                    if (cases[id].courtJudge.includes(court)) {
+                        cases[id].courtJudge = cases[id].courtJudge.replace(court, newCourt);
+                        logHistory(id, `Updated court to ${newCourt}`);
+                    }
+                }
+                saveData();
+                updateCourtTable();
+                filterFiles();
+            }
+        }
+
+        function deleteCourt(court) {
+            if (confirm(`Delete court ${court}?`)) {
+                courts = courts.filter(c => c !== court);
+                saveData();
+                updateCourtTable();
+            }
+        }
+
+        function addClient() {
+            const name = document.getElementById('clientName').value;
+            const contact = document.getElementById('clientContact').value;
+            const email = document.getElementById('clientEmail').value;
+            const address = document.getElementById('clientAddress').value;
+
+            if (!name) {
+                alert('Client Name is required');
+                return;
+            }
+
+            const clientId = document.getElementById('clientName').dataset.clientId;
+            if (clientId) {
+                // Edit existing client
+                clients[clientId] = { name, contact, email, address };
+                alert('Client updated');
+            } else {
+                // Add new client
+                clients[nextClientId] = { name, contact, email, address };
+                nextClientId++;
+                alert('Client added');
+            }
+            saveData();
+            updateClientTable();
+            clearClientForm();
+        }
+
+        function editClient(clientId) {
+            const client = clients[clientId];
+            document.getElementById('clientName').value = client.name;
+            document.getElementById('clientName').dataset.clientId = clientId;
+            document.getElementById('clientContact').value = client.contact;
+            document.getElementById('clientEmail').value = client.email;
+            document.getElementById('clientAddress').value = client.address;
+        }
+
+        function deleteClient(clientId) {
+            if (confirm(`Delete client ${clients[clientId].name}?`)) {
+                delete clients[clientId];
+                saveData();
+                updateClientTable();
+            }
+        }
+
+        function clearClientForm() {
+            document.getElementById('clientName').value = '';
+            document.getElementById('clientName').dataset.clientId = '';
+            document.getElementById('clientContact').value = '';
+            document.getElementById('clientEmail').value = '';
+            document.getElementById('clientAddress').value = '';
+        }
+
+        function searchClients(query) {
+            const suggestions = document.getElementById('clientNameSuggestions');
+            suggestions.innerHTML = '';
+            if (query) {
+                const matches = Object.entries(clients)
+                    .filter(([_, c]) => c.name.toLowerCase().includes(query.toLowerCase()))
+                    .map(([id, c]) => ({ id, name: c.name }));
+                
+                const exactMatch = matches.find(m => m.name.toLowerCase() === query.toLowerCase());
+                if (exactMatch) {
+                    alert(`Client Name: ${exactMatch.name}`);
+                }
+
+                if (matches.length) {
+                    suggestions.classList.remove('hidden');
+                    matches.forEach(match => {
+                        const div = document.createElement('div');
+                        div.className = 'p-3 cursor-pointer hover:bg-gray-100 dark:hover:bg-gray-700';
+                        div.textContent = match.name;
+                        div.onclick = () => {
+                            document.getElementById('clientSearchInput').value = match.name;
+                            suggestions.classList.add('hidden');
+                            updateClientTable(match.name);
+                        };
+                        suggestions.appendChild(div);
+                    });
+                } else {
+                    suggestions.classList.add('hidden');
+                }
+            } else {
+                suggestions.classList.add('hidden');
+            }
+            updateClientTable(query);
+        }
+
+        function updateClientTable(searchQuery = '') {
+            const tbody = document.getElementById('clientTableBody');
+            tbody.innerHTML = '';
+            Object.entries(clients)
+                .filter(([_, client]) => !searchQuery || client.name.toLowerCase().includes(searchQuery.toLowerCase()))
+                .forEach(([id, client]) => {
+                    const row = document.createElement('tr');
+                    row.innerHTML = `
+                        <td class="border border-gray-300 dark:border-gray-600 p-3">${client.name}</td>
+                        <td class="border border-gray-300 dark:border-gray-600 p-3">${client.contact || '-'}</td>
+                        <td class="border border-gray-300 dark:border-gray-600 p-3">${client.email || '-'}</td>
+                        <td class="border border-gray-300 dark:border-gray-600 p-3">${client.address || '-'}</td>
+                        <td class="border border-gray-300 dark:border-gray-600 p-3">
+                            <button onclick="editClient('${id}')" class="btn-3d px-3 py-1 bg-blue-600 text-white rounded-lg mr-2">Edit</button>
+                            <button onclick="deleteClient('${id}')" class="btn-3d px-3 py-1 bg-red-600 text-white rounded-lg">Delete</button>
+                        </td>
+                    `;
+                    tbody.appendChild(row);
+                });
+        }
+
+        function saveData() {
+            localStorage.setItem('cases', JSON.stringify(cases));
+            localStorage.setItem('courts', JSON.stringify(courts));
+            localStorage.setItem('clients', JSON.stringify(clients));
+            localStorage.setItem('caseHistory', JSON.stringify(caseHistory));
+            localStorage.setItem('reminders', JSON.stringify(reminders));
+        }
+
+        function backupData() {
+            const data = { cases, courts, clients, caseHistory, reminders };
+            const blob = new Blob([JSON.stringify(data, null, 2)], { type: 'application/json' });
+            const url = URL.createObjectURL(blob);
+            const a = document.createElement('a');
+            a.href = url;
+            a.download = 'case_data.json';
+            a.click();
+            URL.revokeObjectURL(url);
+        }
+
+        function restoreData(event) {
+            const file = event.target.files[0];
+            const reader = new FileReader();
+            reader.onload = function(e) {
+                const data = JSON.parse(e.target.result);
+                cases = data.cases || {};
+                courts = data.courts || [];
+                clients = data.clients || {};
+                caseHistory = data.caseHistory || {};
+                reminders = data.reminders || [];
+                nextClientId = Object.keys(clients).length > 0 ? Math.max(...Object.keys(clients).map(Number)) + 1 : 1;
+                saveData();
+                filterFiles();
+                updateCourtTable();
+                updateClientTable();
+                updateDashboard();
+                renderCalendar();
+                alert('Data restored');
+            };
+            reader.readAsText(file);
+        }
+
+        function searchFiles(query) {
+            const suggestions = document.getElementById('fileNameSuggestions');
+            suggestions.innerHTML = '';
+            if (query) {
+                const matches = Object.entries(cases)
+                    .filter(([_, c]) => c.fileName.toLowerCase().includes(query.toLowerCase()))
+                    .map(([id, c]) => ({ id, fileName: c.fileName }));
+                
+                const exactMatch = matches.find(m => m.fileName.toLowerCase() === query.toLowerCase());
+                if (exactMatch) {
+                    alert(`File ID: ${exactMatch.id}`);
+                }
+
+                if (matches.length) {
+                    suggestions.classList.remove('hidden');
+                    matches.forEach(match => {
+                        const div = document.createElement('div');
+                        div.className = 'p-3 cursor-pointer hover:bg-gray-100 dark:hover:bg-gray-700';
+                        div.textContent = match.fileName;
+                        div.onclick = () => {
+                            document.getElementById('searchInput').value = match.fileName;
+                            suggestions.classList.add('hidden');
+                            filterFiles();
+                            alert(`File ID: ${match.id}`);
+                        };
+                        suggestions.appendChild(div);
+                    });
+                } else {
+                    suggestions.classList.add('hidden');
+                }
+            } else {
+                suggestions.classList.add('hidden');
+            }
+            filterFiles();
+        }
+
+        function showCourtSuggestions(query, inputId = 'courtJudge') {
+            const suggestions = document.getElementById(inputId === 'courtJudge' ? 'courtSuggestions' : 'editCourtSuggestions');
+            suggestions.innerHTML = '';
+            if (query) {
+                const matches = courts.filter(c => c.toLowerCase().includes(query.toLowerCase()));
+                if (matches.length) {
+                    suggestions.classList.remove('hidden');
+                    matches.forEach(court => {
+                        const div = document.createElement('div');
+                        div.className = 'p-3 cursor-pointer hover:bg-gray-100 dark:hover:bg-gray-700';
+                        div.textContent = court;
+                        div.onclick = () => {
+                            document.getElementById(inputId).value = court;
+                            suggestions.classList.add('hidden');
+                        };
+                        suggestions.appendChild(div);
+                    });
+                } else {
+                    suggestions.classList.add('hidden');
+                }
+            } else {
+                suggestions.classList.add('hidden');
+            }
+        }
+
+        function filterFiles() {
+            const search = document.getElementById('searchInput').value.toLowerCase();
+            const status = document.getElementById('filterStatus').value;
+            const sortField = document.getElementById('sortField').value;
+            const tbody = document.getElementById('fileTableBody');
+            tbody.innerHTML = '';
+
+            let filteredCases = Object.entries(cases).filter(([id, c]) => 
+                c.fileName.toLowerCase().includes(search) && (!status || c.status === status)
+            );
+
+            filteredCases.sort((a, b) => {
+                const valA = a[1][sortField].toLowerCase();
+                const valB = b[1][sortField].toLowerCase();
+                return valA.localeCompare(valB);
+            });
+
+            filteredCases.forEach(([id, c]) => {
+                const row = document.createElement('tr');
+                row.innerHTML = `
+                    <td class="border border-gray-300 dark:border-gray-600 p-3">${c.fileName}</td>
+                    <td class="border border-gray-300 dark:border-gray-600 p-3">${id}</td>
+                    <td class="border border-gray-300 dark:border-gray-600 p-3">${c.suit}</td>
+                    <td class="border border-gray-300 dark:border-gray-600 p-3">${c.lawyer}</td>
+                    <td class="border border-gray-300 dark:border-gray-600 p-3">${c.dateCommencement}</td>
+                    <td class="border border-gray-300 dark:border-gray-600 p-3">${c.status}</td>
+                    <td class="border border-gray-300 dark:border-gray-600 p-3">${c.courtJudge}</td>
+                    <td class="border border-gray-300 dark:border-gray-600 p-3">
+                        <button onclick="viewFile('${id}')" class="btn-3d px-3 py-1 bg-blue-600 text-white rounded-lg mr-2">View</button>
+                        <button onclick="editFile('${id}')" class="btn-3d px-3 py-1 bg-yellow-600 text-white rounded-lg mr-2">Edit</button>
+                        <button onclick="deleteFile('${id}')" class="btn-3d px-3 py-1 bg-red-600 text-white rounded-lg mr-2">Delete</button>
+                        <button onclick="viewHistory('${id}')" class="btn-3d px-3 py-1 bg-green-600 text-white rounded-lg">History</button>
+                    </td>
+                `;
+                tbody.appendChild(row);
+            });
+        }
+
+        function viewFile(id) {
+            const c = cases[id];
+            let fileLink = c.fileData ? `<a href="${c.fileData}" download="${c.fileName}.${c.fileType.split('/')[1]}" class="text-blue-600 underline">Download File</a>` : 'No file attached';
+            alert(`
+                File: ${c.fileName}
+                ID: ${id}
+                Suit: ${c.suit}
+                Lawyer: ${c.lawyer}
+                Date: ${c.dateCommencement}
+                Action: ${c.actionTaken}
+                Status: ${c.status}
+                Court/Judge: ${c.courtJudge}
+                ${fileLink}
+            `);
+        }
+
+        function editFile(id) {
+            currentEditId = id;
+            const c = cases[id];
+            document.getElementById('editFileName').value = c.fileName;
+            document.getElementById('editIdNumber').value = id;
+            document.getElementById('editSuit').value = c.suit;
+            document.getElementById('editLawyer').value = c.lawyer;
+            document.getElementById('editDateCommencement').value = c.dateCommencement;
+            document.getElementById('editActionTaken').value = c.actionTaken;
+            document.getElementById('editStatus').value = c.status;
+            document.getElementById('editCourtJudge').value = c.courtJudge;
+            document.getElementById('editFileUpload').value = '';
+            document.getElementById('editCaseModal').classList.remove('hidden');
+        }
+
+        function removeFile() {
+            if (confirm('Remove the attached file?')) {
+                document.getElementById('editFileUpload').dataset.removeFile = 'true';
+                document.getElementById('editFileUpload').value = '';
+                alert('File marked for removal');
+            }
+        }
+
+        function saveEditedFile() {
+            const fileName = document.getElementById('editFileName').value;
+            const newIdNumber = document.getElementById('editIdNumber').value;
+            const suit = document.getElementById('editSuit').value;
+            const lawyer = document.getElementById('editLawyer').value;
+            const dateCommencement = document.getElementById('editDateCommencement').value;
+            const actionTaken = document.getElementById('editActionTaken').value;
+            const status = document.getElementById('editStatus').value;
+            const courtJudge = document.getElementById('editCourtJudge').value;
+            const fileUpload = document.getElementById('editFileUpload').files[0];
+            const removeFile = document.getElementById('editFileUpload').dataset.removeFile === 'true';
+
+            if (!fileName || !newIdNumber) {
+                alert('File Name and ID Number are required');
+                return;
+            }
+
+            if (newIdNumber !== currentEditId && cases[newIdNumber]) {
+                alert('ID Number already exists');
+                return;
+            }
+
+            const reader = new FileReader();
+            reader.onload = function(e) {
+                const oldCase = cases[currentEditId];
+                if (newIdNumber !== currentEditId) {
+                    delete cases[currentEditId];
+                    logHistory(currentEditId, `ID changed to ${newIdNumber}`);
+                }
+                cases[newIdNumber] = {
+                    fileName, suit, lawyer, dateCommencement, actionTaken, status, courtJudge,
+                    fileData: removeFile ? null : (fileUpload ? e.target.result : oldCase.fileData),
+                    fileType: removeFile ? null : (fileUpload ? fileUpload.type : oldCase.fileType)
+                };
+                updateCourtList(courtJudge);
+                logHistory(newIdNumber, 'Edited');
+                reminders = reminders.filter(r => r.idNumber !== currentEditId);
+                setReminder(newIdNumber, dateCommencement);
+                saveData();
+                filterFiles();
+                closeEditModal();
+                alert('Case updated');
+            };
+            reader.onloadend = () => {
+                if (!fileUpload || removeFile) {
+                    reader.onload({ target: { result: null } });
+                } else {
+                    reader.readAsDataURL(fileUpload);
+                }
+            };
+            reader.onloadend();
+        }
+
+        function closeEditModal() {
+            document.getElementById('editCaseModal').classList.add('hidden');
+            document.getElementById('editFileName').value = '';
+            document.getElementById('editIdNumber').value = '';
+            document.getElementById('editSuit').value = '';
+            document.getElementById('editLawyer').value = '';
+            document.getElementById('editDateCommencement').value = '';
+            document.getElementById('editActionTaken').value = '';
+            document.getElementById('editStatus').value = 'Open';
+            document.getElementById('editCourtJudge').value = '';
+            document.getElementById('editFileUpload').value = '';
+            document.getElementById('editFileUpload').dataset.removeFile = 'false';
+            currentEditId = null;
+        }
+
+        function deleteFile(id) {
+            if (confirm(`Delete case ${cases[id].fileName} (${id})?`)) {
+                logHistory(id, 'Deleted');
+                delete cases[id];
+                reminders = reminders.filter(r => r.idNumber !== id);
+                saveData();
+                filterFiles();
+                updateDashboard();
+                renderCalendar();
+                alert('Case deleted');
+            }
+        }
+
+        function viewHistory(id) {
+            const history = caseHistory[id] || [];
+            alert('History:\n' + history.map(h => `${h.timestamp}: ${h.action}`).join('\n'));
+        }
+
+        function updateDashboard() {
+            const openCases = Object.values(cases).filter(c => c.status === 'Open').length;
+            const courtCounts = {};
+            Object.values(cases).forEach(c => {
+                const court = c.courtJudge.split('/')[0].trim();
+                courtCounts[court] = (courtCounts[court] || 0) + 1;
+            });
+            const statusCounts = {};
+            Object.values(cases).forEach(c => {
+                statusCounts[c.status] = (statusCounts[c.status] || 0) + 1;
+            });
+
+            document.getElementById('openCases').textContent = openCases;
+            document.getElementById('casesByCourt').textContent = Object.entries(courtCounts)
+                .map(([court, count]) => `${court}: ${count}`).join(', ');
+
+            const ctx = document.createElement('canvas');
+            document.getElementById('chartContainer').innerHTML = '';
+            document.getElementById('chartContainer').appendChild(ctx);
+            new Chart(ctx, {
+                type: 'pie',
+                data: {
+                    labels: Object.keys(statusCounts),
+                    datasets: [{
+                        data: Object.values(statusCounts),
+                        backgroundColor: ['#ff6384', '#36a2eb', '#ffce56', '#4bc0c0', '#9966ff']
+                    }]
+                },
+                options: { responsive: true }
+            });
+        }
+
+        function exportCSV() {
+            const headers = ['File Name', 'ID', 'Suit', 'Lawyer', 'Date', 'Status', 'Court/Judge'];
+            const rows = Object.entries(cases).map(([id, c]) => [
+                c.fileName, id, c.suit, c.lawyer, c.dateCommencement, c.status, c.courtJudge
+            ]);
+            const csv = [headers.join(','), ...rows.map(row => row.join(','))].join('\n');
+            const blob = new Blob([csv], { type: 'text/csv' });
+            const url = URL.createObjectURL(blob);
+            const a = document.createElement('a');
+            a.href = url;
+            a.download = 'case_report.csv';
+            a.click();
+            URL.revokeObjectURL(url);
+        }
+
+        function exportPDF() {
+            const element = document.getElementById('fileTable');
+            html2pdf().from(element).save('case_report.pdf');
+        }
+
+        let draggedCaseId = null;
+        function renderCalendar() {
+            const grid = document.getElementById('calendarGrid');
+            grid.innerHTML = '';
+            const firstDay = new Date(currentYear, currentMonth, 1).getDay();
+            const daysInMonth = new Date(currentYear, currentMonth + 1, 0).getDate();
+            document.getElementById('monthYear').textContent = `${new Date(currentYear, currentMonth).toLocaleString('default', { month: 'long' })} ${currentYear}`;
+
+            for (let i = 0; i < firstDay; i++) {
+                const div = document.createElement('div');
+                div.className = 'calendar-day bg-gray-100 dark:bg-gray-700 border border-gray-300 dark:border-gray-600 rounded-lg h-12 flex items-center justify-center';
+                grid.appendChild(div);
+            }
+
+            for (let day = 1; day <= daysInMonth; day++) {
+                const div = document.createElement('div');
+                div.className = 'calendar-day bg-white dark:bg-gray-800 border border-gray-300 dark:border-gray-600 rounded-lg h-12 flex items-center justify-center cursor-pointer';
+                div.textContent = day;
+                const dateStr = `${currentYear}-${(currentMonth + 1).toString().padStart(2, '0')}-${day.toString().padStart(2, '0')}`;
+                const casesOnDay = Object.entries(cases).filter(([_, c]) => c.dateCommencement === dateStr);
+                if (casesOnDay.length) {
+                    div.className += ' event';
+                    div.draggable = true;
+                    div.dataset.date = dateStr;
+                    div.addEventListener('dragstart', (e) => {
+                        draggedCaseId = casesOnDay[0][0]; // First case on that day
+                        div.classList.add('opacity-50');
+                        e.dataTransfer.setData('text/plain', dateStr);
+                    });
+                    div.addEventListener('dragend', () => {
+                        div.classList.remove('opacity-50');
+                        draggedCaseId = null;
+                    });
+                    div.addEventListener('click', () => {
+                        alert(`Cases on ${dateStr}:\n` + casesOnDay.map(([id, c]) => `${c.fileName} (${id})`).join('\n'));
+                    });
+                }
+                div.addEventListener('dragover', (e) => e.preventDefault());
+                div.addEventListener('drop', (e) => {
+                    e.preventDefault();
+                    if (draggedCaseId) {
+                        const newDate = `${currentYear}-${(currentMonth + 1).toString().padStart(2, '0')}-${div.textContent.padStart(2, '0')}`;
+                        cases[draggedCaseId].dateCommencement = newDate;
+                        logHistory(draggedCaseId, `Rescheduled to ${newDate}`);
+                        setReminder(draggedCaseId, newDate);
+                        saveData();
+                        renderCalendar();
+                        alert(`Case ${draggedCaseId} rescheduled to ${newDate}`);
+                    }
+                });
+                grid.appendChild(div);
+            }
+        }
+
+        function prevMonth() {
+            currentMonth--;
+            if (currentMonth < 0) {
+                currentMonth = 11;
+                currentYear--;
+            }
+            renderCalendar();
+        }
+
+        function nextMonth() {
+            currentMonth++;
+            if (currentMonth > 11) {
+                currentMonth = 0;
+                currentYear++;
+            }
+            renderCalendar();
+        }
+
+        function generateLetter() {
+            const idNumber = document.getElementById('idNumber').value;
+            const c = cases[idNumber];
+            if (!c) {
+                alert('Please add the case first');
+                return;
+            }
+            const letter = `
+                Legal Notice
+                Case: ${c.fileName} (${idNumber})
+                To Whom It May Concern,
+                This is a formal notice regarding the case ${c.fileName} filed on ${c.dateCommencement}.
+                Lawyer: ${c.lawyer}
+                Court: ${c.courtJudge}
+                Status: ${c.status}
+                Please address all correspondence to KEMP@LAW.
+                Sincerely,
+                KEMP@LAW
+            `;
+            const blob = new Blob([letter], { type: 'text/plain' });
+            const url = URL.createObjectURL(blob);
+            const a = document.createElement('a');
+            a.href = url;
+            a.download = `notice_${idNumber}.txt`;
+            a.click();
+            URL.revokeObjectURL(url);
+        }
+
+        function loadData() {
+            updateCourtTable();
+            updateClientTable();
+            filterFiles();
+            updateDashboard();
+            renderCalendar();
+            checkReminders();
+        }
+
+        setInterval(saveData, 5 * 60 * 1000); // Auto-backup every 5 minutes
+        window.onload = () => {
+            if (localStorage.getItem('cases')) loadData();
+        };
+    </script>
+</body>
+</html>
